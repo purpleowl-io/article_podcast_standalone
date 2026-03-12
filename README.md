@@ -2,6 +2,10 @@
 
 Generate styled AI images for your articles, insert them, and create post metadata -- all from a single HTML file running in your browser.
 
+## Demo
+
+[![Article Image Studio Walkthrough](https://img.youtube.com/vi/T6o6wA3k7Ds/maxresdefault.jpg)](https://youtu.be/T6o6wA3k7Ds)
+
 ## Features
 
 -   **Article Upload**: Paste text or upload files (.txt, .md, .pdf)
