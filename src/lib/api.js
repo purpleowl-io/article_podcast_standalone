@@ -577,21 +577,6 @@ export const projectsApi = {
                 }))
             );
 
-            // Replace placeholder image paths with actual data URLs
-            for (const slot of contentSlotsWithImages) {
-                const selectedGen = slot.generations?.find((g) => g.isSelected);
-                if (selectedGen?.imageUrl) {
-                    illustratedArticle = illustratedArticle
-                        .replace(
-                            new RegExp(`\\(images/${slot.slotIndex}\\.png\\)`, "g"),
-                            `(${selectedGen.imageUrl})`
-                        )
-                        .replace(
-                            new RegExp(`\\(images/${slot.slotIndex}\\.jpg\\)`, "g"),
-                            `(${selectedGen.imageUrl})`
-                        );
-                }
-            }
         }
 
         // Save to project
