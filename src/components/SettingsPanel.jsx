@@ -18,7 +18,7 @@ function validateGeminiKey(key) {
     if (!key) return null;
     const trimmed = key.trim();
     if (trimmed.length < 30 || trimmed.length > 60) return 'Key should be ~39 characters';
-    if (!trimmed.startsWith('AIza')) return 'Gemini keys typically start with "AIza"';
+    if (!/^[A-Za-z0-9_-]+$/.test(trimmed)) return 'Key contains invalid characters';
     return null;
 }
 
