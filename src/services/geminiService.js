@@ -86,6 +86,10 @@ async function geminiTextRequest(prompt, options = {}) {
         throw new Error(`Gemini response blocked (reason: ${candidate.finishReason})`);
     }
 
+    if (candidate.finishReason === "MAX_TOKENS") {
+        logger.warn("[Gemini] Response hit the output token limit and may be cut off");
+    }
+
     const text = candidate.content?.parts?.[0]?.text;
     if (!text) {
         logger.error("[Gemini] Unexpected response structure:", JSON.stringify(candidate).substring(0, 500));
@@ -534,54 +538,46 @@ Return ONLY a JSON object with a "heroPrompt" field containing your prompt.`;
 }
 
 /**
- * Generate an illustrated article by intelligently inserting image references
- * @param {string} originalArticle - The original article text
+ * Ask the AI where each image belongs in the article.
+ * Returns the raw placement list; the article text is NOT round-tripped through the model.
+ * @param {string} numberedParagraphs - Article paragraphs, each prefixed with its [number]
  * @param {Array} images - Array of image objects with { slotIndex, basePrompt, visualFocus }
- * @returns {Promise<string>} - Article with image markdown references embedded
+ * @returns {Promise<object>} - { placements: [{ image, afterParagraph }] }
  */
-export async function generateIllustratedArticle(originalArticle, images) {
-    logger.log(
-        "[Gemini] Generating illustrated article with AI-powered image placement..."
-    );
+export async function suggestImagePlacements(numberedParagraphs, images) {
+    logger.log("[Gemini] Choosing image placements...");
 
-    // Build image descriptions for the AI
     const imageDescriptions = images
         .map((img) => `- Image ${img.slotIndex}: "${img.basePrompt || img.visualFocus}"`)
         .join("\n");
 
-    const prompt = `You are an expert editor who integrates images into articles.
+    const prompt = `You are an expert editor who decides where images belong in an article.
 
-Your task is to take an article and a list of available images, then return the article with image references inserted at the most contextually appropriate locations.
+Below is an article split into numbered paragraphs, and a list of available images. For each image, choose the paragraph it should appear directly AFTER.
 
 Rules:
-1. Insert images using markdown format: ![Image N](images/N.png) where N is the image number
-2. Place each image right AFTER a paragraph that relates to its content
-3. Do NOT add a hero image - that is handled separately by the blog software
-4. CRITICAL: Distribute images EVENLY throughout the ENTIRE article from beginning to end
-   - Divide the article into roughly equal sections based on the number of images
-   - Place one image per section
-   - Do NOT cluster images in the first half - spread them all the way to the end
-5. Every provided image MUST be used exactly once
-6. Do NOT modify the article text itself - only insert image references
-7. Each image should be on its own line with blank lines before and after
+1. Place each image after a paragraph that relates to its content
+2. Distribute images EVENLY throughout the ENTIRE article from beginning to end - do NOT cluster them in the first half
+3. Every provided image MUST be used exactly once
+4. Never place two images after the same paragraph
+5. Do not place an image after a heading or after the title
 
-ARTICLE:
-${originalArticle}
+ARTICLE PARAGRAPHS:
+${numberedParagraphs}
 
 AVAILABLE IMAGES:
 ${imageDescriptions}
 
-Please insert all the numbered images at appropriate locations in the article, ensuring they are EVENLY distributed from start to finish.
-Return ONLY the modified article text with images inserted. Do not wrap in code blocks or add any explanation.`;
+Respond with JSON only, in this shape:
+{"placements": [{"image": 1, "afterParagraph": 4}]}`;
 
-    const illustratedArticle = await geminiTextRequest(prompt, {
+    const responseText = await geminiTextRequest(prompt, {
         temperature: 0.3,
         maxTokens: 8000,
+        jsonMode: true,
     });
 
-    logger.log("[Gemini] Generated illustrated article");
-
-    return illustratedArticle.trim();
+    return safeParseJSON(responseText);
 }
 
 /**

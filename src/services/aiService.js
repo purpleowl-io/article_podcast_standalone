@@ -6,6 +6,12 @@ import { getSetting } from "./storageService.js";
 import logger from "../lib/logger.js";
 import * as openaiService from "./openaiService.js";
 import * as geminiService from "./geminiService.js";
+import {
+    splitIntoBlocks,
+    formatBlocksForPrompt,
+    normalizePlacements,
+    insertImages,
+} from "../lib/imagePlacement.js";
 
 /**
  * Check which AI providers are available
@@ -202,23 +208,49 @@ export async function generateHeroPrompt(articleText, title, styleDefinition) {
 }
 
 /**
- * Generate an illustrated article with AI-powered image placement
+ * Generate an illustrated article with AI-powered image placement.
+ * The AI only picks a paragraph for each image; the references are then
+ * inserted into the original text, so the article is never reworded or cut off.
+ * If the AI's answer is unusable, images are spaced evenly instead.
  * Uses OpenAI if available, otherwise Gemini
  */
 export async function generateIllustratedArticle(originalArticle, images) {
     const providers = getAvailableProviders();
-
-    if (providers.openai) {
-        logger.log("[AI] Using OpenAI for illustrated article generation");
-        return openaiService.generateIllustratedArticle(originalArticle, images);
+    if (!providers.openai && !providers.gemini) {
+        throw new Error("No AI provider configured. Please add your API key in Settings.");
     }
 
-    if (providers.gemini) {
-        logger.log("[AI] Using Gemini for illustrated article generation");
-        return geminiService.generateIllustratedArticle(originalArticle, images);
+    const article = originalArticle || "";
+    const blocks = splitIntoBlocks(article);
+    let placements = new Map();
+
+    if (blocks.length > 0 && images?.length > 0) {
+        const service = providers.openai ? openaiService : geminiService;
+        logger.log(
+            `[AI] Using ${providers.openai ? "OpenAI" : "Gemini"} for image placement`
+        );
+
+        try {
+            const raw = await service.suggestImagePlacements(
+                formatBlocksForPrompt(blocks),
+                images
+            );
+            placements = normalizePlacements(raw, images, blocks.length);
+        } catch (error) {
+            logger.warn(
+                "[AI] Image placement failed, spacing images evenly instead:",
+                error.message
+            );
+        }
+
+        if (placements.size < images.length) {
+            logger.warn(
+                `[AI] Got placements for ${placements.size} of ${images.length} images, spacing the rest evenly`
+            );
+        }
     }
 
-    throw new Error("No AI provider configured. Please add your API key in Settings.");
+    return insertImages(article, images, placements);
 }
 
 /**
